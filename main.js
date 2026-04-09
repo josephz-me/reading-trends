@@ -1,10 +1,9 @@
-//Books API — https://developer.nytimes.com/docs/books-product/1/routes/lists.json/get
+//Books API — https://developer.nytimes.com/docs/books-product/1/routes/lists.json/get
 // https://developers.google.com/books/docs/v1/reference/?apix=true#volume
 // https://developers.google.com/books/docs/v1/using#PerformingSearch
 
 // https://www.googleapis.com/books/v1/volumes?q=Ruthless%20American%20Marriage
 
-//jQuery toggleClass() Method
 let articleObjs = [];
 let articleList = [];
 let counter = 0;
@@ -54,6 +53,38 @@ let FicPerYear = {};
 
 let twinTextWords = {};
 
+// Helper: animated scroll for an element's scrollTop (replaces jQuery .animate())
+const animateScrollTop = (element, target, duration) => {
+  const start = element.scrollTop;
+  const change = target - start;
+  const startTime = performance.now();
+
+  const animate = (currentTime) => {
+    const elapsed = currentTime - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    const eased =
+      progress < 0.5
+        ? 2 * progress * progress
+        : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+    element.scrollTop = start + change * eased;
+    if (progress < 1) {
+      requestAnimationFrame(animate);
+    }
+  };
+  requestAnimationFrame(animate);
+};
+
+// Helper: fade out an element over a given duration in ms (replaces jQuery .fadeOut())
+const fadeOut = (element, duration) => {
+  element.style.transition = `opacity ${duration}ms`;
+  element.style.opacity = "0";
+  setTimeout(() => {
+    element.style.display = "none";
+    element.style.opacity = "";
+    element.style.transition = "";
+  }, duration);
+};
+
 function preload() {
   //load trend-keywords
   keywordTable = loadTable("trends/trend-keywords.csv", "csv");
@@ -65,52 +96,58 @@ function preload() {
   }
 
   // convert books into data
-  $.getJSON("books/books.json", (data) => {
-    //NONFICTION
-    for (year in years) {
-      // booksInYears.push(data)
-      nonFicPerYear[years[year]] = data.nonfiction[years[year]].length;
-      FicPerYear[years[year]] = data.fiction[years[year]].length;
-    }
-  });
-
-  $.getJSON("books/twinTextBooks.json", (books) => {
-    for (book in books) {
-      let bookTitle = books[book].title;
-      let classifiers = books[book].classifiers;
-      twinTextWords[bookTitle] = classifiers;
-    }
-    $.getJSON("books/book-description.json", (data) => {
-      booksWithDescriptions = data;
-      matchTrendtoBooks();
-
-      for (let i = booksWithDescriptions.length - 1; i >= 0; i--) {
-        // for (let i = 0; i < booksWithDescriptions.length; i++) {
-        if (booksWithDescriptions[i]) {
-          let bookTitle = booksWithDescriptions[i].title;
-          let bookType = booksWithDescriptions[i].type;
-          let bookYear = booksWithDescriptions[i].year;
-          getRandomInt(1, 5, 2, bookYear);
-          createTiles(bookTitle, bookType, bookYear);
-        }
-      }
-
+  fetch("books/books.json")
+    .then((r) => r.json())
+    .then((data) => {
+      //NONFICTION
       for (year in years) {
-        let firstYearElement = document.querySelector(
-          `[data-bookyear='${years[year]}']`
-        );
-        firstYearElement.id = `${years[year]}`;
+        nonFicPerYear[years[year]] = data.nonfiction[years[year]].length;
+        FicPerYear[years[year]] = data.fiction[years[year]].length;
       }
-      hideLoading();
     });
-  });
+
+  fetch("books/twinTextBooks.json")
+    .then((r) => r.json())
+    .then((books) => {
+      for (book in books) {
+        let bookTitle = books[book].title;
+        let classifiers = books[book].classifiers;
+        twinTextWords[bookTitle] = classifiers;
+      }
+      fetch("books/book-description.json")
+        .then((r) => r.json())
+        .then((data) => {
+          booksWithDescriptions = data;
+          matchTrendtoBooks();
+
+          for (let i = booksWithDescriptions.length - 1; i >= 0; i--) {
+            // for (let i = 0; i < booksWithDescriptions.length; i++) {
+            if (booksWithDescriptions[i]) {
+              let bookTitle = booksWithDescriptions[i].title;
+              let bookType = booksWithDescriptions[i].type;
+              let bookYear = booksWithDescriptions[i].year;
+              getRandomInt(1, 5, 2, bookYear);
+              createTiles(bookTitle, bookType, bookYear);
+            }
+          }
+
+          for (year in years) {
+            let firstYearElement = document.querySelector(
+              `[data-bookyear='${years[year]}']`
+            );
+            firstYearElement.id = `${years[year]}`;
+          }
+          hideLoading();
+        });
+    });
 }
 
 const hideLoading = () => {
-  $(".loadingScreen").addClass("hideLoading");
+  document.querySelector(".loadingScreen").classList.add("hideLoading");
 
   setTimeout(() => {
-    $(".loadingScreen").remove();
+    const el = document.querySelector(".loadingScreen");
+    if (el) el.remove();
   }, 3000);
 };
 
@@ -120,9 +157,8 @@ const getRandomInt = (min, max, target) => {
   let randomNum = Math.floor(Math.random() * (max - min) + min);
   if (randomNum === target) {
     var card = document.createElement("div");
-    $(card).addClass("card-blank");
-    // $(card).attr("data-bookYear", bookYear);
-    $(".grid").append(card);
+    card.classList.add("card-blank");
+    document.querySelector(".grid").appendChild(card);
   }
 };
 
@@ -133,78 +169,30 @@ let previousDataBookName;
 const createTiles = (bookNames, bookType, bookYear) => {
   let card = document.createElement("div");
   var content = document.createElement("div");
-  $(content).addClass("content");
+  content.classList.add("content");
   var title = document.createElement("p");
   let keywords = document.createElement("p");
-  $(title).addClass("bookTitle");
-  $(title).text(bookNames);
+  title.classList.add("bookTitle");
+  title.textContent = bookNames;
   content.append(title);
-  $(keywords).addClass("keywords");
-  // $(title).text(bookNames);
+  keywords.classList.add("keywords");
   let desiredWords = twinTextWords[bookNames].split(",", 5).join(", ");
 
   keywords.append(desiredWords);
   content.append(keywords);
 
-  $(card).addClass("card all " + bookType);
-  $(card).attr("data-bookYear", bookYear);
-  $(card).attr("data-bookName", bookNames);
+  card.classList.add("card", "all", bookType);
+  card.dataset.bookyear = bookYear;
+  card.dataset.bookname = bookNames;
 
   //everything should go content
   card.appendChild(content);
-  $(".grid").append(card);
+  document.querySelector(".grid").appendChild(card);
 
-  // $(card).hover(
-  //   function (e) {
-  //     let bookYear = $(e.currentTarget).data("bookyear");
-  //     let bookName = $(e.currentTarget).data("bookname");
-
-  //     let bookType;
-  //     $(card).hasClass("nonfiction")
-  //       ? (bookType = "nonfiction")
-  //       : (bookType = "fiction");
-
-  //     let hoverCard = document.createElement("div");
-  //     let hoverCategory = document.createElement("p");
-  //     let hoverClassifiers = document.createElement("p");
-  //     var currentMousePos = { x: -1, y: -1 };
-  //     $(hoverCard).addClass(`hoverCard ${bookType}`);
-  //     $(hoverCategory).addClass(`hoverCategory`);
-  //     $(hoverClassifiers).addClass(`hoverClassifiers`);
-  //     $(hoverCategory).text("Keywords");
-  //     $(hoverClassifiers).text(
-  //       twinTextWords[bookName].split(",", 5).join(", ")
-  //     );
-  //     hoverCard.appendChild(hoverCategory);
-  //     hoverCard.appendChild(hoverClassifiers);
-
-  //     if ($(card).hasClass("hide") || $(card).hasClass("navFilterHide")) {
-  //       $(hoverCard).addClass("hoverHide");
-  //     } else {
-  //       $(hoverCard).removeClass("hoverHide");
-  //     }
-
-  //     $(hoverCard).addClass(`hoverCard ${bookType}`);
-
-  //     $("body").append(hoverCard);
-
-  //     $(document).mousemove(function (event) {
-  //       currentMousePos.x = event.pageX;
-  //       currentMousePos.y = event.pageY;
-  //       $(".hoverCard").css({
-  //         top: `${currentMousePos.y + 30}px`,
-  //         left: `${currentMousePos.x + 30}px`,
-  //       });
-  //     });
-  //   },
-  //   function () {
-  //     $(".hoverCard").remove();
-  //   }
-  // );
   card.onclick = function (e) {
     let currentElement = e.composedPath()[0]; //clicked card
-    let bkTitle = $(currentElement).data("bookname");
-    let bkYear = $(currentElement).data("bookyear");
+    let bkTitle = currentElement.dataset.bookname;
+    let bkYear = currentElement.dataset.bookyear;
 
     //IF NO PREVIOUS CARD EXISTS (first click)
     if (!previousExpandedTitle) {
@@ -220,27 +208,27 @@ const createTiles = (bookNames, bookType, bookYear) => {
 
       let bkAuthor = booksWithDescriptions[arrayPos].author;
       //add category class
-      $(currentElement).hasClass("nonfiction")
-        ? (bkType = "nonfiction")
-        : (bkType = "fiction");
+      let bkType = currentElement.classList.contains("nonfiction")
+        ? "nonfiction"
+        : "fiction";
 
       //all the expanded card content
-      $(currentElement).addClass("expand");
+      currentElement.classList.add("expand");
       let expandedCard = document.createElement("div");
-      $(expandedCard).addClass("expanded-card");
-      $(expandedCard).attr("data-bookname", bkTitle);
+      expandedCard.classList.add("expanded-card");
+      expandedCard.dataset.bookname = bkTitle;
       var expandedYear = document.createElement("p");
-      $(expandedYear).addClass("expanded-bookYear inner");
-      $(expandedYear).text(`${bkYear} • ${capitalizeFirstLetter(bkType)}`);
+      expandedYear.classList.add("expanded-bookYear", "inner");
+      expandedYear.textContent = `${bkYear} • ${capitalizeFirstLetter(bkType)}`;
       var expandedTitle = document.createElement("h1");
-      $(expandedTitle).addClass("expanded-bookTitle inner");
-      $(expandedTitle).text(bkTitle);
+      expandedTitle.classList.add("expanded-bookTitle", "inner");
+      expandedTitle.textContent = bkTitle;
       var expandedAuthor = document.createElement("h2");
-      $(expandedAuthor).addClass("expanded-bookAuthor inner");
-      $(expandedAuthor).text(bkAuthor);
+      expandedAuthor.classList.add("expanded-bookAuthor", "inner");
+      expandedAuthor.textContent = bkAuthor;
       var expandedDescription = document.createElement("p");
-      $(expandedDescription).addClass("expanded-bookDescription inner");
-      $(expandedDescription).text(bkDescription);
+      expandedDescription.classList.add("expanded-bookDescription", "inner");
+      expandedDescription.textContent = bkDescription;
 
       expandedCard.appendChild(expandedYear);
       expandedCard.appendChild(expandedTitle);
@@ -248,34 +236,42 @@ const createTiles = (bookNames, bookType, bookYear) => {
       expandedCard.appendChild(expandedDescription);
 
       let apiLink = `https://www.googleapis.com/books/v1/volumes?q='+${bkTitle}+${bkAuthor}`;
-      $.getJSON(apiLink, (data) => {
-        url = data.items[0].volumeInfo.infoLink;
+      fetch(apiLink)
+        .then((r) => r.json())
+        .then((data) => {
+          url = data.items[0].volumeInfo.infoLink;
 
-        console.log(data.items[0].volumeInfo);
-        if (url.toLowerCase().indexOf("play.google") === -1) {
-          $(expandedCard).append(
-            `<a target='blank' href=${url} class='expanded-bookURL inner'>Read More</a>`
-          );
-        }
-      });
+          console.log(data.items[0].volumeInfo);
+          if (url.toLowerCase().indexOf("play.google") === -1) {
+            expandedCard.insertAdjacentHTML(
+              "beforeend",
+              `<a target='blank' href=${url} class='expanded-bookURL inner'>Read More</a>`
+            );
+          }
+        });
 
       //add card to screen
       previousExpandedTitle = bkTitle; //previous expandedCard
       previousElement = currentElement;
-      $(currentElement).append(expandedCard);
+      currentElement.appendChild(expandedCard);
     }
 
     // //IF PREVIOUS CARD DOES EXIST
     else if (previousExpandedTitle) {
       //IF ANOTHER CARD IS CLICKED
-      let URL = $(".expanded-bookURL")[0];
+      let URL = document.querySelector(".expanded-bookURL");
       //if books match
       if (typeof bkTitle !== "undefined") {
         if (previousExpandedTitle === bkTitle) {
-          $(previousElement).toggleClass("expand");
-          let previousTitleElement = $(previousElement).find(".bookTitle");
-          $(previousTitleElement).removeClass("hidden");
-          $(".expanded-card").toggle();
+          previousElement.classList.toggle("expand");
+          let previousTitleElement =
+            previousElement.querySelector(".bookTitle");
+          previousTitleElement.classList.remove("hidden");
+          const expandedCard = document.querySelector(".expanded-card");
+          if (expandedCard) {
+            expandedCard.style.display =
+              expandedCard.style.display === "none" ? "" : "none";
+          }
         } else if (previousExpandedTitle !== bkTitle) {
           if (e.composedPath()[0] === URL) {
             return;
@@ -290,38 +286,43 @@ const createTiles = (bookNames, bookType, bookYear) => {
                 "$1"
               ) + "...";
             let bkAuthor = booksWithDescriptions[arrayPos].author;
-            let bkTitleElement = $(currentElement).find(".bookTitle");
+            let bkTitleElement = currentElement.querySelector(".bookTitle");
 
-            $(".hidden").toggleClass("hidden");
+            document
+              .querySelectorAll(".hidden")
+              .forEach((el) => el.classList.toggle("hidden"));
 
-            $(bkTitleElement).addClass("hidden");
-            $(previousElement).removeClass("expand");
-            $(".expanded-card").remove(); //remove previous card
+            bkTitleElement.classList.add("hidden");
+            previousElement.classList.remove("expand");
+            document
+              .querySelectorAll(".expanded-card")
+              .forEach((el) => el.remove());
             //add category class
-            $(currentElement).hasClass("nonfiction")
-              ? (bkType = "nonfiction")
-              : (bkType = "fiction");
+            let bkType = currentElement.classList.contains("nonfiction")
+              ? "nonfiction"
+              : "fiction";
             //create expanded card
-            $(currentElement).addClass("expand");
+            currentElement.classList.add("expand");
             let expandedCard = document.createElement("div");
-            $(expandedCard).addClass("expanded-card");
-            $(expandedCard).attr("data-bookname", bkTitle);
+            expandedCard.classList.add("expanded-card");
+            expandedCard.dataset.bookname = bkTitle;
             //Create all elements
             var expandedYear = document.createElement("p");
-            $(expandedYear).addClass("expanded-bookYear inner");
+            expandedYear.classList.add("expanded-bookYear", "inner");
 
-            $(expandedYear).text(
-              `${bkYear} • ${capitalizeFirstLetter(bkType)}`
-            );
+            expandedYear.textContent = `${bkYear} • ${capitalizeFirstLetter(bkType)}`;
             var expandedTitle = document.createElement("h1");
-            $(expandedTitle).addClass("expanded-bookTitle inner");
-            $(expandedTitle).text(bkTitle);
+            expandedTitle.classList.add("expanded-bookTitle", "inner");
+            expandedTitle.textContent = bkTitle;
             var expandedAuthor = document.createElement("h2");
-            $(expandedAuthor).addClass("expanded-bookAuthor inner");
-            $(expandedAuthor).text(bkAuthor);
+            expandedAuthor.classList.add("expanded-bookAuthor", "inner");
+            expandedAuthor.textContent = bkAuthor;
             var expandedDescription = document.createElement("p");
-            $(expandedDescription).addClass("expanded-bookDescription inner");
-            $(expandedDescription).text(bkDescription);
+            expandedDescription.classList.add(
+              "expanded-bookDescription",
+              "inner"
+            );
+            expandedDescription.textContent = bkDescription;
 
             expandedCard.appendChild(expandedYear);
             expandedCard.appendChild(expandedTitle);
@@ -329,19 +330,22 @@ const createTiles = (bookNames, bookType, bookYear) => {
             expandedCard.appendChild(expandedDescription);
 
             let apiLink = `https://www.googleapis.com/books/v1/volumes?q='+${bkTitle}+${bkAuthor}`;
-            $.getJSON(apiLink, (data) => {
-              url = data.items[0].volumeInfo.infoLink;
-              console.log(data.items[0].volumeInfo);
-              if (url.toLowerCase().indexOf("play.google") === -1) {
-                $(expandedCard).append(
-                  `<a target='blank' href=${url} class='expanded-bookURL inner'>Read More</a>`
-                );
-              }
-            });
+            fetch(apiLink)
+              .then((r) => r.json())
+              .then((data) => {
+                url = data.items[0].volumeInfo.infoLink;
+                console.log(data.items[0].volumeInfo);
+                if (url.toLowerCase().indexOf("play.google") === -1) {
+                  expandedCard.insertAdjacentHTML(
+                    "beforeend",
+                    `<a target='blank' href=${url} class='expanded-bookURL inner'>Read More</a>`
+                  );
+                }
+              });
             //add card to screen
             previousExpandedTitle = bkTitle; //previous expandedCard
             previousElement = currentElement;
-            $(currentElement).append(expandedCard);
+            currentElement.appendChild(expandedCard);
           }
         }
       }
@@ -402,12 +406,13 @@ function setup() {
   }
   csvToDict();
 
-  $(".trendList").append("<br><br/>");
+  const trendList = document.querySelector(".trendList");
+  trendList.insertAdjacentHTML("beforeend", "<br><br/>");
   for (let i = Object.keys(trends).length - 1; i >= 0; i--) {
     trends[Object.keys(trends)[i]].render();
   }
-  $(".trendList").append("<br><br/>");
-  $(".trendList").append("<br><br/>");
+  trendList.insertAdjacentHTML("beforeend", "<br><br/>");
+  trendList.insertAdjacentHTML("beforeend", "<br><br/>");
 }
 
 //convert bookData into CSV
@@ -419,46 +424,42 @@ const downloadBookData = async () => {
     // for (let i = 0; i < 2; i++) {
     for (let i = 0; i < books.nonfiction[year].length; i++) {
       let bookName = books.nonfiction[year][i];
-      await $.getJSON(
-        "https://www.googleapis.com/books/v1/volumes?q=" + bookName,
-        (data) => {
-          let thumbnailContent = data.items[0].volumeInfo.imageLinks.thumbnail;
-          let titleContent = data.items[0].volumeInfo.title;
-          let descriptionContent = data.items[0].volumeInfo.description;
-          let authorContent = data.items[0].volumeInfo.authors[0];
-          let bookInfo = {
-            author: authorContent,
-            year: year,
-            genre: "nonfiction",
-            title: titleContent,
-            description: descriptionContent,
-            thumbnail: thumbnailContent,
-          };
-          bookData.push(bookInfo);
-        }
-      );
+      const data = await fetch(
+        "https://www.googleapis.com/books/v1/volumes?q=" + bookName
+      ).then((r) => r.json());
+      let thumbnailContent = data.items[0].volumeInfo.imageLinks.thumbnail;
+      let titleContent = data.items[0].volumeInfo.title;
+      let descriptionContent = data.items[0].volumeInfo.description;
+      let authorContent = data.items[0].volumeInfo.authors[0];
+      let bookInfo = {
+        author: authorContent,
+        year: year,
+        genre: "nonfiction",
+        title: titleContent,
+        description: descriptionContent,
+        thumbnail: thumbnailContent,
+      };
+      bookData.push(bookInfo);
       await wait(800);
     }
     for (let i = 0; i < books.fiction[year].length; i++) {
       let bookName = books.fiction[year][i];
-      await $.getJSON(
-        "https://www.googleapis.com/books/v1/volumes?q=" + bookName,
-        (data) => {
-          let thumbnailContent = data.items[0].volumeInfo.imageLinks.thumbnail;
-          let titleContent = data.items[0].volumeInfo.title;
-          let descriptionContent = data.items[0].volumeInfo.description;
-          let authorContent = data.items[0].volumeInfo.authors[0];
-          let bookInfo = {
-            author: authorContent,
-            year: year,
-            genre: "fiction",
-            title: titleContent,
-            description: descriptionContent,
-            thumbnail: thumbnailContent,
-          };
-          bookData.push(bookInfo);
-        }
-      );
+      const data = await fetch(
+        "https://www.googleapis.com/books/v1/volumes?q=" + bookName
+      ).then((r) => r.json());
+      let thumbnailContent = data.items[0].volumeInfo.imageLinks.thumbnail;
+      let titleContent = data.items[0].volumeInfo.title;
+      let descriptionContent = data.items[0].volumeInfo.description;
+      let authorContent = data.items[0].volumeInfo.authors[0];
+      let bookInfo = {
+        author: authorContent,
+        year: year,
+        genre: "fiction",
+        title: titleContent,
+        description: descriptionContent,
+        thumbnail: thumbnailContent,
+      };
+      bookData.push(bookInfo);
       await wait(800);
     }
   }
@@ -485,26 +486,24 @@ const downloadBookData = async () => {
 };
 
 document.addEventListener("DOMContentLoaded", function (event) {
-  $(".trendList").scroll(function () {
+  document.querySelector(".trendList").addEventListener("scroll", function () {
     filterBooks();
   });
 });
 
 const scrollToYear = (e) => {
-  let allBooks = $(".card");
-  allBooks.removeClass("hide");
-  $(".clickedTrend").removeClass("clickedTrend");
-  let year = $(e).data("year");
-  let desiredElement = $(`#${year}`);
-  // let allBooks = $(".card");
-  // allBooks.removeClass("hide");
-  $(".bookList").animate(
-    {
-      scrollTop:
-        $(".bookList").scrollTop() + desiredElement.position().top + -50,
-    },
-    1000
-  );
+  let allBooks = document.querySelectorAll(".card");
+  allBooks.forEach((el) => el.classList.remove("hide"));
+  document
+    .querySelectorAll(".clickedTrend")
+    .forEach((el) => el.classList.remove("clickedTrend"));
+  let year = e.dataset.year;
+  let desiredElement = document.getElementById(year);
+  const bookList = document.querySelector(".bookList");
+  const elementTop =
+    desiredElement.getBoundingClientRect().top -
+    bookList.getBoundingClientRect().top;
+  animateScrollTop(bookList, bookList.scrollTop + elementTop - 50, 1000);
 };
 
 let yearDisplayed = 2006;
@@ -531,16 +530,14 @@ const filterBooks = () => {
 
   if (previousDisplayed[previousDisplayed.length - 1] !== yearDisplayed) {
     previousDisplayed.push(yearDisplayed);
-    let desiredElement = $(`#${yearDisplayed}`);
-    let allBooks = $(".card");
-    allBooks.removeClass("hide");
-    $(".bookList").animate(
-      {
-        scrollTop:
-          $(".bookList").scrollTop() + desiredElement.position().top + -50,
-      },
-      1000
-    );
+    let desiredElement = document.getElementById(yearDisplayed);
+    let allBooks = document.querySelectorAll(".card");
+    allBooks.forEach((el) => el.classList.remove("hide"));
+    const bookList = document.querySelector(".bookList");
+    const elementTop =
+      desiredElement.getBoundingClientRect().top -
+      bookList.getBoundingClientRect().top;
+    animateScrollTop(bookList, bookList.scrollTop + elementTop - 50, 1000);
   }
 };
 
@@ -582,7 +579,9 @@ class TrendYear {
   }
   render() {
     let year = this.id;
-    $(".trendList").append(
+    const trendList = document.querySelector(".trendList");
+    trendList.insertAdjacentHTML(
+      "beforeend",
       "<h1 class='year' onclick=scrollToYear(this) data-year=" +
         year +
         ">" +
@@ -591,26 +590,25 @@ class TrendYear {
     );
     for (let key of this.vals) {
       let trendContainer = document.createElement("div");
-      $(trendContainer).addClass(`trendContainer`);
-      $(trendContainer).append(
+      trendContainer.classList.add("trendContainer");
+      trendContainer.insertAdjacentHTML(
+        "beforeend",
         "<h3 class='trendItem trendCategory'>" + key[0] + "</h3>"
       );
       for (let value in key[1]) {
         //actual bookname
-        // $(".trendList").append("<p> __ " + key[1][value].name + "</p>");
         let trendName = key[1][value].name;
         let trendElement = document.createElement("p");
 
-        $(trendElement).addClass(`trendItem trend`);
-        $(trendElement).attr("data-trendname", trendName);
-        $(trendElement).attr("data-trendyear", year);
-        $(trendElement).text(`${trendName}`);
+        trendElement.classList.add("trendItem", "trend");
+        trendElement.dataset.trendname = trendName;
+        trendElement.dataset.trendyear = year;
+        trendElement.textContent = trendName;
         trendElement.addEventListener("click", showBooks);
-        $(trendContainer).append(trendElement);
+        trendContainer.appendChild(trendElement);
       }
-      $(".trendList").append(trendContainer);
+      trendList.appendChild(trendContainer);
     }
-    // $(".trendItem").wrapAll("<div class='trendGroup'></div>");
   }
 }
 
@@ -618,20 +616,19 @@ class TrendYear {
 //https://www.w3schools.com/howto/howto_js_filter_elements.asp
 
 function filterSelection(c) {
-  let bookType = $(c).data("type");
-  // $(c).addClass("active");
-  let allBooks = $(".card");
-  $(c).toggleClass("active");
+  let bookType = c.dataset.type;
+  let allBooks = document.querySelectorAll(".card");
+  c.classList.toggle("active");
 
   for (let i = 0; i < allBooks.length; i++) {
     if (typeof allBooks[i] === "object") {
-      if (!$(allBooks[i]).hasClass(bookType)) {
-        $(allBooks[i]).toggleClass("navFilterHide");
+      if (!allBooks[i].classList.contains(bookType)) {
+        allBooks[i].classList.toggle("navFilterHide");
       }
     }
   }
 
-  let bookNum = $(`.${bookType}.card`).length;
+  let bookNum = document.querySelectorAll(`.${bookType}.card`).length;
 
   //MODAL CODE
   let modal = document.getElementById("myModal");
@@ -641,14 +638,14 @@ function filterSelection(c) {
     }
   };
 
-  if ($(c).hasClass("active")) {
-    $(modal).find("p").text(`${bookNum} ${bookType} books shown`);
+  if (c.classList.contains("active")) {
+    modal.querySelector("p").textContent = `${bookNum} ${bookType} books shown`;
   } else {
-    $(modal).find("p").text(`${bookNum} ${bookType} books hidden`);
+    modal.querySelector("p").textContent = `${bookNum} ${bookType} books hidden`;
   }
   modal.style.display = "block";
   setTimeout(() => {
-    $(modal).fadeOut(200);
+    fadeOut(modal, 200);
   }, 3000);
 }
 
@@ -680,33 +677,36 @@ const matchTrendtoBooks = () => {
 let previousDiv;
 const showBooks = (e) => {
   //start fresh
-  $(".clickedTrend").removeClass("clickedTrend");
-  // $(".navFilterHide").removeClass("navFilterHide");
+  document
+    .querySelectorAll(".clickedTrend")
+    .forEach((el) => el.classList.remove("clickedTrend"));
 
   // add active state to just clicked element
   let selectedTrend = e.composedPath()[0];
-  $(selectedTrend).addClass("clickedTrend");
+  selectedTrend.classList.add("clickedTrend");
 
   //show all hidden elements
-  let allBooks = $(".card");
-  allBooks.removeClass("hide");
+  let allBooks = document.querySelectorAll(".card");
+  allBooks.forEach((el) => el.classList.remove("hide"));
 
   //get trendname of selectedTrend
-  let trendName = $(selectedTrend).attr("data-trendname");
+  let trendName = selectedTrend.dataset.trendname;
 
   let relatedBooks = matched[trendName];
-  let trendYear = $(selectedTrend).data("trendyear");
+  let trendYear = selectedTrend.dataset.trendyear;
   let desiredBookList = [];
 
   if (previousDiv === selectedTrend) {
-    $(".hide").toggleClass("hide");
-    $(selectedTrend).toggleClass("clickedTrend");
+    document
+      .querySelectorAll(".hide")
+      .forEach((el) => el.classList.toggle("hide"));
+    selectedTrend.classList.toggle("clickedTrend");
     previousDiv = "";
   } else {
     for (book in relatedBooks) {
-      let desiredBook = $(
+      let desiredBook = document.querySelector(
         `div[data-bookname="${relatedBooks[book]}"][data-bookyear="${trendYear}"]`
-      )[0];
+      );
 
       if (typeof desiredBook !== "undefined") {
         desiredBookList.push(desiredBook);
@@ -725,20 +725,18 @@ const showBooks = (e) => {
           }
         }
         if (!found) {
-          $(allBooks[i]).addClass("hide");
+          allBooks[i].classList.add("hide");
         }
       }
     }
-    let desiredElement = $(allBooks).not(".hide")[0];
+    let desiredElement = document.querySelector(".card:not(.hide)");
     console.log(allBooks);
 
-    $(".bookList").animate(
-      {
-        scrollTop:
-          $(".bookList").scrollTop() + $(desiredElement).position().top + -50,
-      },
-      1000
-    );
+    const bookList = document.querySelector(".bookList");
+    const elementTop =
+      desiredElement.getBoundingClientRect().top -
+      bookList.getBoundingClientRect().top;
+    animateScrollTop(bookList, bookList.scrollTop + elementTop - 50, 1000);
 
     //MODAL CODE
 
@@ -749,13 +747,17 @@ const showBooks = (e) => {
       }
     };
     if (desiredBookList.length > 1) {
-      $(modal).find("p").text(`${desiredBookList.length} Related Books`);
+      modal.querySelector(
+        "p"
+      ).textContent = `${desiredBookList.length} Related Books`;
     } else {
-      $(modal).find("p").text(`${desiredBookList.length} Related Book`);
+      modal.querySelector(
+        "p"
+      ).textContent = `${desiredBookList.length} Related Book`;
     }
     modal.style.display = "block";
     setTimeout(() => {
-      $(modal).fadeOut(200);
+      fadeOut(modal, 200);
     }, 3000);
     previousDiv = selectedTrend;
   }
@@ -765,30 +767,21 @@ const openAbout = () => {
   // Get the modal
   let modal = document.getElementById("aboutModal");
 
-  // Get the <span> element that closes the modal
-  // let span = document.getElementsByClassName("close")[0];
-  // span.onclick = function () {
-  //   modal.style.display = "none";
-  // };
-
   window.onclick = function (event) {
     if (event.target == modal) {
       modal.style.display = "none";
     }
   };
-  // $(modal).find("p").text(`${desiredBookList.length} Related Books`);
   modal.style.display = "block";
 };
 
 const toTop = () => {
-  let desiredElement = $(`#2019`);
-  $(".bookList").animate(
-    {
-      scrollTop:
-        $(".bookList").scrollTop() + desiredElement.position().top + -50,
-    },
-    1000
-  );
+  let desiredElement = document.getElementById("2019");
+  const bookList = document.querySelector(".bookList");
+  const elementTop =
+    desiredElement.getBoundingClientRect().top -
+    bookList.getBoundingClientRect().top;
+  animateScrollTop(bookList, bookList.scrollTop + elementTop - 50, 1000);
 };
 
 function capitalizeFirstLetter(string) {
